@@ -1,0 +1,54 @@
+version: "3.8"
+
+services:
+  mongo:
+    image: mongo:4.4
+    container_name: mongo
+    restart: always
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - appnet
+    healthcheck:
+      test: echo 'db.runCommand("ismaster").ismaster' | mongo admin --quiet
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  backend:
+    build: ./BackEnd
+    container_name: backend
+    restart: always
+    ports:
+      - "8000:8000"
+
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      - appnet
+    healthcheck:
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  frontend:
+    build: ./FrontEnd
+    container_name: frontend
+    restart: always
+    ports:
+      - "8080:8080"
+
+    networks:
+      - appnet
+
+volumes:
+  mongo_data:
+
+networks:
+  appnet:
+    driver: bridge

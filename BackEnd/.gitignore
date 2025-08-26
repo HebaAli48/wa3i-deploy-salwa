@@ -1,0 +1,14 @@
+# Ignore the node_modules directory
+node_modules/
+
+# Ignore the .vscode directory
+.vscode/
+
+# Ignore the .env file
+.env
+# Ignore the .upload  folder
+
+uploads/
+
+# Ignore the .package-lock.json
+package-lock.json

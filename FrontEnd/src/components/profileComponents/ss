@@ -1,0 +1,426 @@
+import React, { useState, useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { object, string, date as yupDate, number } from "yup";
+import { yupResolver } from "@hookform/resolvers/yup";
+import { useParams } from "react-router-dom";
+import { getUserInfo } from "../../apis/userApi";
+
+// Validation Schema
+const profileSchema = object({
+  firstName: string().required("الاسم الأول مطلوب"),
+  lastName: string().required("الاسم الأخير مطلوب"),
+  email: string()
+    .email("بريد إلكتروني غير صالح")
+    .required("البريد الإلكتروني مطلوب"),
+  mobile: string()
+    .matches(/^01[0-2,5]{1}[0-9]{8}$/, "رقم هاتف غير صالح")
+    .required("رقم الهاتف مطلوب"),
+  nationalId: string()
+    .matches(/^[0-9]{14}$/, "الرقم القومي يجب أن يكون 14 رقمًا")
+    .required("الرقم القومي مطلوب"),
+  birthdate: yupDate()
+    .max(new Date(), "تاريخ الميلاد لا يمكن أن يكون في المستقبل")
+    .required("تاريخ الميلاد مطلوب"),
+  gender: string()
+    .oneOf(["ذكر", "أنثى"], "النوع غير صالح")
+    .required("النوع مطلوب"),
+});
+
+const EditIcon = ({ onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className="ml-2 text-blue-600 hover:text-blue-800 cursor-pointer"
+  >
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      className="h-5 w-5"
+      viewBox="0 0 20 20"
+      fill="currentColor"
+    >
+      <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z" />
+    </svg>
+  </button>
+);
+
+const UserProfile = () => {
+  const { id } = useParams();
+  const [isEditing, setIsEditing] = useState(false);
+  const [editingField, setEditingField] = useState(null);
+  const [userData, setUserData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm({
+    resolver: yupResolver(profileSchema),
+  });
+
+  useEffect(() => {
+    const fetchUser = async () => {
+      try {
+        const response = await getUserInfo(id); // Replace with your actual API call
+        const user = response.data.user;
+        // Format the data for the form
+        const formattedData = {
+          firstName: user.firstName,
+          lastName: user.lastName,
+          email: user.email,
+          mobile: user.mobile,
+          nationalId: user.nationalId,
+          birthdate: user.birthdate, // Format date for input[type="date"]
+          gender: user.gender,
+        };
+
+        setUserData(user);
+        reset(formattedData); // Reset form with fetched data
+      } catch (err) {
+        setError("فشل تحميل بيانات المستخدم");
+        console.error("Error fetching user:", err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    if (id) {
+      fetchUser();
+    }
+  }, [id, reset]);
+
+  const handleEditField = (fieldName) => {
+    setEditingField(fieldName);
+    setIsEditing(true);
+  };
+
+  const handleCancelEdit = () => {
+    setEditingField(null);
+    setIsEditing(false);
+    // Reset form with current user data
+    reset({
+      firstName: userData.firstName,
+      lastName: userData.lastName,
+      email: userData.email,
+      mobile: userData.mobile,
+      nationalId: userData.nationalId,
+      birthdate: userData.birthdate.split("T")[0],
+      gender: userData.gender,
+    });
+  };
+
+  const onSubmit = async (data) => {
+    try {
+      console.log("Form Data Submitted:", data);
+      // Here you would typically send data to your backend
+      // const response = await updateUserInfo(id, data);
+
+      // Update local state with new data
+      const updatedUser = {
+        ...userData,
+        ...data,
+        birthdate: new Date(data.birthdate).toISOString(),
+      };
+
+      setUserData(updatedUser);
+      setEditingField(null);
+      setIsEditing(false);
+    } catch (error) {
+      console.error("Error updating user:", error);
+      setError("فشل تحديث بيانات المستخدم");
+    }
+  };
+
+  if (loading) {
+    return <div className="text-center py-8">جارٍ التحميل...</div>;
+  }
+
+  if (error) {
+    return <div className="text-center py-8 text-red-600">{error}</div>;
+  }
+
+  if (!userData) {
+    return <div className="text-center py-8">لا توجد بيانات للمستخدم</div>;
+  }
+
+  return (
+    <div className="max-w-4xl mx-auto p-6 bg-white rounded-lg shadow-md">
+      <h1 className="text-2xl font-bold text-gray-800 mb-6">
+        معلومات المستخدم
+      </h1>
+
+      <form onSubmit={handleSubmit(onSubmit)}>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* First Name */}
+          <div>
+            <div className="flex justify-between items-center mb-1">
+              <label className="block text-sm font-medium text-gray-700">
+                الاسم الأول
+              </label>
+              {!isEditing || editingField !== "firstName" ? (
+                <EditIcon onClick={() => handleEditField("firstName")} />
+              ) : null}
+            </div>
+            {isEditing && editingField === "firstName" ? (
+              <>
+                <input
+                  {...register("firstName")}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  autoFocus
+                />
+                {errors.firstName && (
+                  <p className="mt-1 text-sm text-red-600">
+                    {errors.firstName.message}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="px-4 py-2 bg-gray-50 rounded-md">
+                {userData.firstName}
+              </p>
+            )}
+          </div>
+
+          {/* Last Name */}
+          <div>
+            <div className="flex justify-between items-center mb-1">
+              <label className="block text-sm font-medium text-gray-700">
+                الاسم الأخير
+              </label>
+              {!isEditing || editingField !== "lastName" ? (
+                <EditIcon onClick={() => handleEditField("lastName")} />
+              ) : null}
+            </div>
+            {isEditing && editingField === "lastName" ? (
+              <>
+                <input
+                  {...register("lastName")}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  autoFocus
+                />
+                {errors.lastName && (
+                  <p className="mt-1 text-sm text-red-600">
+                    {errors.lastName.message}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="px-4 py-2 bg-gray-50 rounded-md">
+                {userData.lastName}
+              </p>
+            )}
+          </div>
+
+          {/* Email */}
+          <div className="md:col-span-2">
+            <div className="flex justify-between items-center mb-1">
+              <label className="block text-sm font-medium text-gray-700">
+                البريد الإلكتروني
+              </label>
+              {!isEditing || editingField !== "email" ? (
+                <EditIcon onClick={() => handleEditField("email")} />
+              ) : null}
+            </div>
+            {isEditing && editingField === "email" ? (
+              <>
+                <input
+                  type="email"
+                  {...register("email")}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  autoFocus
+                />
+                {errors.email && (
+                  <p className="mt-1 text-sm text-red-600">
+                    {errors.email.message}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="px-4 py-2 bg-gray-50 rounded-md">
+                {userData.email}
+              </p>
+            )}
+          </div>
+
+          {/* Mobile */}
+          <div>
+            <div className="flex justify-between items-center mb-1">
+              <label className="block text-sm font-medium text-gray-700">
+                رقم الهاتف
+              </label>
+              {!isEditing || editingField !== "mobile" ? (
+                <EditIcon onClick={() => handleEditField("mobile")} />
+              ) : null}
+            </div>
+            {isEditing && editingField === "mobile" ? (
+              <>
+                <input
+                  {...register("mobile")}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  autoFocus
+                />
+                {errors.mobile && (
+                  <p className="mt-1 text-sm text-red-600">
+                    {errors.mobile.message}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="px-4 py-2 bg-gray-50 rounded-md">
+                {userData.mobile}
+              </p>
+            )}
+          </div>
+
+          {/* National ID */}
+          <div>
+            <div className="flex justify-between items-center mb-1">
+              <label className="block text-sm font-medium text-gray-700">
+                الرقم القومي
+              </label>
+              {!isEditing || editingField !== "nationalId" ? (
+                <EditIcon onClick={() => handleEditField("nationalId")} />
+              ) : null}
+            </div>
+            {isEditing && editingField === "nationalId" ? (
+              <>
+                <input
+                  {...register("nationalId")}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  autoFocus
+                />
+                {errors.nationalId && (
+                  <p className="mt-1 text-sm text-red-600">
+                    {errors.nationalId.message}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="px-4 py-2 bg-gray-50 rounded-md">
+                {userData.nationalId}
+              </p>
+            )}
+          </div>
+
+          {/* Birthdate */}
+          <div>
+            <div className="flex justify-between items-center mb-1">
+              <label className="block text-sm font-medium text-gray-700">
+                تاريخ الميلاد
+              </label>
+              {!isEditing || editingField !== "birthdate" ? (
+                <EditIcon onClick={() => handleEditField("birthdate")} />
+              ) : null}
+            </div>
+            {isEditing && editingField === "birthdate" ? (
+              <>
+                <input
+                  type="date"
+                  {...register("birthdate")}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  autoFocus
+                />
+                {errors.birthdate && (
+                  <p className="mt-1 text-sm text-red-600">
+                    {errors.birthdate.message}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="px-4 py-2 bg-gray-50 rounded-md">
+                {new Date(userData.birthdate).toLocaleDateString("ar-EG")}
+              </p>
+            )}
+          </div>
+
+          {/* Gender */}
+          <div>
+            <div className="flex justify-between items-center mb-1">
+              <label className="block text-sm font-medium text-gray-700">
+                النوع
+              </label>
+              {!isEditing || editingField !== "gender" ? (
+                <EditIcon onClick={() => handleEditField("gender")} />
+              ) : null}
+            </div>
+            {isEditing && editingField === "gender" ? (
+              <>
+                <select
+                  {...register("gender")}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  autoFocus
+                >
+                  <option value="">اختر النوع</option>
+                  <option value="ذكر">ذكر</option>
+                  <option value="أنثى">أنثى</option>
+                </select>
+                {errors.gender && (
+                  <p className="mt-1 text-sm text-red-600">
+                    {errors.gender.message}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="px-4 py-2 bg-gray-50 rounded-md">
+                {userData.gender}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Role (non-editable) */}
+        <div className="mt-6">
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            الدور
+          </label>
+          <p className="px-4 py-2 bg-gray-50 rounded-md capitalize">
+            {userData.roleId?.type}
+          </p>
+        </div>
+
+        {/* Account Dates */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              تاريخ الإنشاء
+            </label>
+            <p className="px-4 py-2 bg-gray-50 rounded-md">
+              {new Date(userData.createdAt).toLocaleString("ar-EG")}
+            </p>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              آخر تحديث
+            </label>
+            <p className="px-4 py-2 bg-gray-50 rounded-md">
+              {new Date(userData.updatedAt).toLocaleString("ar-EG")}
+            </p>
+          </div>
+        </div>
+
+        {/* Save Button */}
+        {isEditing && (
+          <div className="flex justify-end gap-4 mt-8">
+            <button
+              type="button"
+              onClick={handleCancelEdit}
+              className="px-6 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-100"
+            >
+              إلغاء
+            </button>
+            <button
+              type="submit"
+              className="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
+            >
+              حفظ التغييرات
+            </button>
+          </div>
+        )}
+      </form>
+    </div>
+  );
+};
+
+export default UserProfile;
